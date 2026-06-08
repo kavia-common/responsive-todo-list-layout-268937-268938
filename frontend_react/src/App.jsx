@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 
 /**
  * Simple todo shape used by the UI.
@@ -18,19 +18,102 @@ function createTodo(title) {
   };
 }
 
+const TODOS_STORAGE_KEY = "todos.v1";
+
+/**
+ * Normalize unknown data into a valid Todo[] (or null if it can't be normalized).
+ * @param {unknown} value
+ * @returns {Todo[] | null}
+ */
+function coerceTodos(value) {
+  if (!Array.isArray(value)) return null;
+
+  /** @type {Todo[]} */
+  const normalized = [];
+
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+
+    // Pull fields with conservative defaults and type guards.
+    const id =
+      typeof item.id === "string" && item.id.trim()
+        ? item.id
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const title =
+      typeof item.title === "string"
+        ? item.title
+        : typeof item.text === "string"
+          ? item.text
+          : "";
+    const completed = Boolean(item.completed);
+    const createdAt =
+      typeof item.createdAt === "number" && Number.isFinite(item.createdAt)
+        ? item.createdAt
+        : Date.now();
+
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) continue;
+
+    normalized.push({
+      id,
+      title: trimmedTitle,
+      completed,
+      createdAt
+    });
+  }
+
+  // If the array existed but none of the entries could be recovered, treat as invalid.
+  return normalized.length > 0 ? normalized : null;
+}
+
+/**
+ * Attempts to load todos from localStorage. Returns null if none/invalid.
+ * @returns {Todo[] | null}
+ */
+function loadTodosFromStorage() {
+  try {
+    const raw = window.localStorage.getItem(TODOS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return coerceTodos(parsed);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist todos to localStorage. Best-effort only.
+ * @param {Todo[]} todos
+ */
+function saveTodosToStorage(todos) {
+  try {
+    window.localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todos));
+  } catch {
+    // Ignore write failures (e.g., quota exceeded, storage disabled).
+  }
+}
+
 export default function App() {
   const inputId = useId();
 
   /** @type {[Todo[], Function]} */
-  const [todos, setTodos] = useState(() => [
-    createTodo("Review today’s tasks"),
-    createTodo("Ship a clean UI"),
-    { ...createTodo("Mark todos as complete"), completed: true }
-  ]);
+  const [todos, setTodos] = useState(() => {
+    const stored = loadTodosFromStorage();
+    if (stored) return stored;
+    return [
+      createTodo("Review today’s tasks"),
+      createTodo("Ship a clean UI"),
+      { ...createTodo("Mark todos as complete"), completed: true }
+    ];
+  });
 
   const [draft, setDraft] = useState("");
   /** @type {[Filter, Function]} */
   const [filter, setFilter] = useState("all");
+
+  useEffect(() => {
+    saveTodosToStorage(todos);
+  }, [todos]);
 
   const remainingCount = useMemo(
     () => todos.reduce((count, t) => count + (t.completed ? 0 : 1), 0),
