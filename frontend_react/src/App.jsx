@@ -5,6 +5,10 @@ import React, { useId, useMemo, useState } from "react";
  * @typedef {{ id: string, title: string, completed: boolean, createdAt: number }} Todo
  */
 
+/**
+ * @typedef {"all" | "active" | "completed"} Filter
+ */
+
 function createTodo(title) {
   return {
     id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -25,6 +29,8 @@ export default function App() {
   ]);
 
   const [draft, setDraft] = useState("");
+  /** @type {[Filter, Function]} */
+  const [filter, setFilter] = useState("all");
 
   const remainingCount = useMemo(
     () => todos.reduce((count, t) => count + (t.completed ? 0 : 1), 0),
@@ -35,6 +41,18 @@ export default function App() {
     () => todos.reduce((count, t) => count + (t.completed ? 1 : 0), 0),
     [todos]
   );
+
+  const visibleTodos = useMemo(() => {
+    switch (filter) {
+      case "active":
+        return todos.filter((t) => !t.completed);
+      case "completed":
+        return todos.filter((t) => t.completed);
+      case "all":
+      default:
+        return todos;
+    }
+  }, [todos, filter]);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -54,6 +72,10 @@ export default function App() {
 
   function deleteTodo(id) {
     setTodos((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  function clearCompleted() {
+    setTodos((prev) => prev.filter((t) => !t.completed));
   }
 
   return (
@@ -101,14 +123,65 @@ export default function App() {
           </button>
         </form>
 
+        <div className="controls" aria-label="Todo controls">
+          <div className="filterGroup" role="tablist" aria-label="Filter todos">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "all"}
+              className={`segBtn ${filter === "all" ? "segBtnOn" : ""}`}
+              onClick={() => setFilter("all")}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "active"}
+              className={`segBtn ${filter === "active" ? "segBtnOn" : ""}`}
+              onClick={() => setFilter("active")}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "completed"}
+              className={`segBtn ${filter === "completed" ? "segBtnOn" : ""}`}
+              onClick={() => setFilter("completed")}
+            >
+              Completed
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="btn btnGhost"
+            onClick={clearCompleted}
+            disabled={completedCount === 0}
+            aria-disabled={completedCount === 0}
+            title={
+              completedCount === 0 ? "No completed todos to clear" : "Clear done"
+            }
+          >
+            Clear completed
+          </button>
+        </div>
+
         <div className="list" role="list" aria-label="Todo list">
-          {todos.length === 0 ? (
+          {visibleTodos.length === 0 ? (
             <div className="emptyState" role="status" aria-live="polite">
-              <div className="emptyTitle">Nothing here yet</div>
-              <div className="emptyHint">Add your first todo above.</div>
+              <div className="emptyTitle">
+                {todos.length === 0 ? "Nothing here yet" : "No matching todos"}
+              </div>
+              <div className="emptyHint">
+                {todos.length === 0
+                  ? "Add your first todo above."
+                  : "Try a different filter."}
+              </div>
             </div>
           ) : (
-            todos.map((t) => (
+            visibleTodos.map((t) => (
               <div className="todoRow" role="listitem" key={t.id}>
                 <button
                   type="button"
